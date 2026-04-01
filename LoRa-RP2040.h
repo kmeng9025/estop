@@ -96,7 +96,7 @@ public:
   void setPins(int ss = LORA_DEFAULT_SS_PIN, int reset = LORA_DEFAULT_RESET_PIN, int dio0 = LORA_DEFAULT_DIO0_PIN);
   void setSPI(spi_inst_t &spi);
   void setSPIFrequency(uint32_t frequency);
-
+  uint8_t readRegister(uint8_t address);
   void dumpRegisters();
 
 private:
@@ -111,7 +111,6 @@ private:
 
   void setLdoFlag();
 
-  uint8_t readRegister(uint8_t address);
   void writeRegister(uint8_t address, uint8_t value);
   uint8_t singleTransfer(uint8_t address, uint8_t value);
 

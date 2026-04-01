@@ -24,9 +24,11 @@ if (EXISTS ${picoVscode})
 endif()
 # ====================================================================================
 set(PICO_BOARD pico CACHE STRING "Board type")
+set(PICO_EXTRAS_PATH ${USERHOME}/.pico-sdk/pico-extras)
 
 # Pull in Raspberry Pi Pico SDK (must be before project)
 include(pico_sdk_import.cmake)
+
 
 include(pico_extras_import.cmake)
 
@@ -43,6 +45,8 @@ add_executable(estop
     Print.cpp
     Adafruit_NeoPixel.cpp)
 
+    
+
 pico_set_program_name(estop "estop")
 pico_set_program_version(estop "0.1")
 
@@ -56,7 +60,11 @@ pico_enable_stdio_usb(estop 1)
 
 # Add the standard library to the build
 target_link_libraries(estop
-        pico_stdlib)
+        pico_stdlib
+        hardware_rosc
+        hardware_sleep
+        hardware_adc
+        )
 
 # Add the standard include files to the build
 target_include_directories(estop PRIVATE

@@ -6,6 +6,7 @@
 #include "LoRa-RP2040.h"
 #include "Adafruit_NeoPixel.hpp"
 #include "pico/sleep.h"
+#include "hardware/adc.h"
 // #include "hardware/pio.h"
 
 // SPI Defines
@@ -19,12 +20,15 @@
 #define BANDWIDTH 62.5E3
 #define ESTOP_GPIO 14
 #define CODING_RATE_4 5
-#define SPREADING_FACTOR 9
+#define SPREADING_FACTOR 7
 #define LED_PIN 13
 #define STATUS_LED_PIN 16
+#define BATTERY_GPIO 26
 // #define CONFIG_RADIO LoRa.setSpreadingFactor(12); LoRa.setSignalBandwidth(62.5E3); LoRa.setCodingRate4(8);LoRa.setTxPower(17); LoRa.enableCrc();
 
 // #define receiver 0
+
+#define testADC 0
 
 // #include "blink.pio.h"
 
@@ -38,14 +42,35 @@
 //     // input (wait for n + 1; mov; jmp)
 //     pio->txf[sm] = (125000000 / (2 * freq)) - 3;
 // }
+#ifdef testADC
 
 
+#else
 #ifndef receiver
+
+Adafruit_NeoPixel pixel;
+
+bool currentlyAwake = false;
+
+static void callback_awake(uint alarmNum){
+
+}
+
+static void sleep(uint32_t ms){
+    sleep_goto_sleep_for(ms, &callback_awake);
+}
+
+static void estop_hit(uint gpio, uint32_t callbackEvent){
+    stop();
+    if (!currentlyAwake){
+        currentlyAwake = true;
+        amCurrentlyAwake();
+    }
+}
+
 int main()
 {
     stdio_init_all();
-    uint64_t lastBlinkTime = get_absolute_time();
-    bool LedOn = false;
     bool currentlyAwake = true;
 
     // SPI initialisation. This example will use SPI at 1MHz.
@@ -53,13 +78,19 @@ int main()
     gpio_init(ESTOP_GPIO);
     gpio_set_dir(ESTOP_GPIO, false);
     gpio_set_pulls(ESTOP_GPIO, true, false);
+    gpio_set_irq_enabled_with_callback(ESTOP_GPIO, GPIO_IRQ_EDGE_RISE, true, &estop_hit);
 
     printf("Starting LED in ESTOP button");
     gpio_init(LED_PIN);
     gpio_set_dir(LED_PIN, true);
 
+    printf("Starting BATTERY ADC");
+    adc_init();
+    adc_gpio_init(26);
+    adc_select_input(0);
+
     printf("Starting NEOPIXEL");
-    Adafruit_NeoPixel pixel (1, STATUS_LED_PIN, NEO_RGB + NEO_KHZ800);
+    pixel = Adafruit_NeoPixel(1, STATUS_LED_PIN, NEO_RGB + NEO_KHZ800);
     pixel.begin();
     pixel.clear();
 
@@ -80,70 +111,120 @@ int main()
     LoRa.setTxPower(17);   
     LoRa.enableCrc();
 
-    uint8_t counter = 0;
+    // uint8_t counter = 0;
 
     while (true){
-        gpio_acknowledge_irq(PIN_DIO0, GPIO_IRQ_EDGE_RISE);
-        gpio_set_dormant_irq_enabled(PIN_DIO0, GPIO_IRQ_EDGE_RISE, true);
-        sleep_run_from
-        // std::string message = "Sending: Hello" + std::to_string(counter);
-        // printf("%s\n", message.c_str());
-        LoRa.beginPacket();
+        currentlyAwake = false;
+        sleep(1000);
+        LoRa.receive();
+        
+        absolute_time_t deadline = make_timeout_time_ms(150);
+        while (absolute_time_diff_us(get_absolute_time(), deadline) > 0){
+            int packetSize = LoRa.parsePacket();
+            if (packetSize){
+                if (read() == "wake") {
+                    currentlyAwake = true;
+                }
+            }
+        }
+        if (!currentlyAwake){
+            LoRa.sleep();
+        } else {
+            amCurrentlyAwake();
+        }
+        
+    }
+    return 0;
+
+}
+
+uint64_t lastBlinkTime = get_absolute_time();
+uint64_t lastReceiveTime = 0;
+bool LedOn = false;
+
+void amCurrentlyAwake(){
+    lastReceiveTime = get_absolute_time();
+    while (currentlyAwake){
+        uint64_t currentTime = get_absolute_time();
+        if (currentTime - lastReceiveTime > 3000000){
+            uint64_t stopTime = currentTime + 10000000;
+            while (get_absolute_time() < stopTime){
+                stop();
+            }
+        }
         if (!gpio_get(ESTOP_GPIO)){
-            LoRa.print("GOOD");
-            LoRa.print(counter);
+            send("GOOD");
+            setStatus(0, 100, 0);
             if (LedOn){
                 gpio_put(LED_PIN, false);
                 LedOn = false;
             }
-            pixel.setPixelColor(0, pixel.Color(0, 255, 0));
-            pixel.show();
         } 
         else {
-            LoRa.print("BAD");
-            LoRa.print(counter);
-            uint64_t currentTime = get_absolute_time();
-            if (lastBlinkTime - currentTime > 1000000){
-                LedOn = !LedOn;
-                gpio_put(LED_PIN, LedOn);
-                lastBlinkTime = currentTime;
-            }
-            pixel.setPixelColor(0, pixel.Color(255, 0, 0));
-            pixel.show();
+            stop();
         }
-        LoRa.endPacket();
-        counter++;
         sleep_ms(100);
+        std::string message = read();
+        if (message == "DONE"){
+            send("DONE");
+            currentlyAwake = false;
+        } else if (message == "PING") {
+            lastReceiveTime = get_absolute_time();
+        } else if (message == "ESTOP") {
+            setStatus(255, 0, 0);
+        }
     }
-    return 0;
+    setStatus(0, 0, 0);
+}
 
-    // spi_init(SPI_PORT, 1000*1000);
-    // gpio_set_function(PIN_MISO, GPIO_FUNC_SPI);
-    // gpio_set_function(PIN_CS,   GPIO_FUNC_SIO);
-    // gpio_set_function(PIN_SCK,  GPIO_FUNC_SPI);
-    // gpio_set_function(PIN_MOSI, GPIO_FUNC_SPI);
-    
-    // Chip select is active-low, so we'll initialise it to a driven-high state
-    // gpio_set_dir(PIN_CS, GPIO_OUT);
-    // gpio_put(PIN_CS, 1);
-    // For more examples of SPI use see https://github.com/raspberrypi/pico-examples/tree/master/spi
+void stop(){
+    send("STOP");
+    setStatus(255, 0, 0);
+}
 
-    // PIO Blinking example
-    // PIO pio = pio0;
-    // uint offset = pio_add_program(pio, &blink_program);
-    // printf("Loaded program at %d\n", offset);
-    
-    // #ifdef PICO_DEFAULT_LED_PIN
-    // blink_pin_forever(pio, 0, offset, PICO_DEFAULT_LED_PIN, 3);
-    // #else
-    // blink_pin_forever(pio, 0, offset, 6, 3);
-    // #endif
-    // For more pio examples see https://github.com/raspberrypi/pico-examples/tree/master/pio
+void setStatus(int r, int g, int b){
+    pixel.setPixelColor(0, pixel.Color(r, g, b));
+    pixel.show();
+}
 
-    // while (true) {
-    //     printf("Hello, world!\n");
-    //     sleep_ms(1000);
-    // }
+bool send(const char* message, int timeoutMS = 1000){
+    uint64_t startTime = get_absolute_time();
+    while (!safeToSend()){
+        if (get_absolute_time() - startTime > timeoutMS * 1000){
+            return false;
+        }
+        sleep_ms(50);
+    }
+    LoRa.beginPacket();
+    LoRa.print(message);
+    LoRa.endPacket();
+    LoRa.receive();
+    return true;
+}
+
+bool safeToSend(){
+    uint8_t s = LoRa.readRegister(0x18);
+    bool signalDetected    = s & (1 << 0);
+    bool signalSynchronized = s & (1 << 1);
+    bool headerValid       = s & (1 << 3);
+
+    return !(signalDetected || signalSynchronized || headerValid);
+}
+
+std::string read(){
+    int packetSize = LoRa.parsePacket();
+    if (packetSize){
+        printf("Received packet \n");
+        std::string message;
+        while (LoRa.available()) {
+            char c = (char)LoRa.read();
+            message += c;
+            printf("%c", c);
+        }
+        printf("\n");
+        return message;
+    }
+    return "";
 }
 #else
 int main()
@@ -180,4 +261,6 @@ int main()
     }
     return 0;
 }
+#endif
+
 #endif
