@@ -1,6 +1,9 @@
 #include <string>
 
 #ifdef test
+
+#elifdef roundTripTime
+
 #elifndef receiver
 void amCurrentlyAwake();
 void stop();

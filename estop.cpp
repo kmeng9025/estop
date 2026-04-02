@@ -1,4 +1,4 @@
-// #define receiver 0
+#define receiver 0
 
 // #define testADC 0
 
@@ -53,11 +53,131 @@
 // }
 
 #ifdef roundTripTime
-
 #ifndef receiver
+
+char msg[255];
+
+void read(){
+    int packetSize = LoRa.parsePacket();
+    if (packetSize){
+        printf("Received packet \n");
+        uint8_t i = 0;
+        while (LoRa.available()) {
+            char c = (char)LoRa.read();
+            msg[i] = c;
+            i++;
+            printf("%c", c);
+        }
+        printf("\n");
+        msg[i] = '\0';
+    } else {
+        msg[0] = '\0';
+    }
+}
+
+bool send(const char* message){
+    printf("Sending packet %s\n", message);
+    LoRa.beginPacket();
+    LoRa.print(message);
+    LoRa.endPacket();
+    LoRa.receive();
+    return true;
+}
+
+
+int main() {
+    stdio_init_all();
+    LoRa.setPins(PIN_CS, PIN_RESET, PIN_DIO0);
+
+    if (!LoRa.begin(FREQUENCY)){
+        printf("JK! LoRa starting failed!\n");
+        return -1;
+    }
+
+
+    
+    LoRa.setSpreadingFactor(SPREADING_FACTOR);      // max reliability
+    LoRa.setSignalBandwidth(BANDWIDTH);   // or lower
+    LoRa.setCodingRate4(CODING_RATE_4);           // max redundancy
+    LoRa.setTxPower(17);   
+    LoRa.enableCrc();
+    printf("Done Lora\n");
+    uint8_t count = 0;
+    while (true){
+        send("ping1");
+        absolute_time_t start = get_absolute_time();
+        while (strcmp(msg, "ping2") != 0) {
+            read();
+            sleep_ms(0.1);
+        }
+        printf("ms roundTrip: %d \n", absolute_time_diff_us(start, get_absolute_time()));
+        sleep_ms(1000);
+    }
+}
+
+
 
 #else
 
+char msg[255];
+
+void read(){
+    int packetSize = LoRa.parsePacket();
+    if (packetSize){
+        printf("Received packet \n");
+        uint8_t i = 0;
+        while (LoRa.available()) {
+            char c = (char)LoRa.read();
+            msg[i] = c;
+            i++;
+            printf("%c", c);
+        }
+        printf("\n");
+        msg[i] = '\0';
+    } else {
+        msg[0] = '\0';
+    }
+}
+
+bool send(const char* message){
+    printf("Sending packet %s\n", message);
+    LoRa.beginPacket();
+    LoRa.print(message);
+    LoRa.endPacket();
+    LoRa.receive();
+    return true;
+}
+
+
+int main() {
+    stdio_init_all();
+    LoRa.setPins(PIN_CS, PIN_RESET, PIN_DIO0);
+
+    if (!LoRa.begin(FREQUENCY)){
+        printf("JK! LoRa starting failed!\n");
+        return -1;
+    }
+
+
+    
+    LoRa.setSpreadingFactor(SPREADING_FACTOR);      // max reliability
+    LoRa.setSignalBandwidth(BANDWIDTH);   // or lower
+    LoRa.setCodingRate4(CODING_RATE_4);           // max redundancy
+    LoRa.setTxPower(17);   
+    LoRa.enableCrc();
+    printf("Done Lora\n");
+    uint8_t count = 0;
+    while (true){
+        absolute_time_t start = get_absolute_time();
+        while (strcmp(msg, "ping1") != 0) {
+            read();
+            sleep_ms(0.1);
+        }
+        send("ping2");
+        printf("ms onetrip rec: %d \n", absolute_time_diff_us(start, get_absolute_time()));
+        sleep_ms(100);
+    }
+}
 #endif
 
 #elifdef test
