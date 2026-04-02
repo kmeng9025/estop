@@ -4,6 +4,8 @@
 
 // #define passThroughUART 0
 
+#define roundTripTime 0
+
 // #define test
 
 #include <stdio.h>
@@ -49,7 +51,16 @@
 //     // input (wait for n + 1; mov; jmp)
 //     pio->txf[sm] = (125000000 / (2 * freq)) - 3;
 // }
-#ifdef test
+
+#ifdef roundTripTime
+
+#ifndef receiver
+
+#else
+
+#endif
+
+#elifdef test
 
 #ifndef receiver
 
@@ -259,6 +270,8 @@ int main()
     LoRa.enableCrc();
     printf("Done Lora\n");
 
+    LoRa.receive();
+
     // uint8_t counter = 0;
 
     while (true){
@@ -269,9 +282,8 @@ int main()
             // LedOn = false;
         // }
         printf("Here\n");
-        sleep(1500);
+        sleep(2000);
         printf("There\n");
-        LoRa.receive();
         setStatus(0, 0, 0, false);
         absolute_time_t deadline = make_timeout_time_ms(200);
         while (absolute_time_diff_us(get_absolute_time(), deadline) > 0){
@@ -510,7 +522,7 @@ int main()
         absolute_time_t lastBroadcast = get_absolute_time();
         while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 2000000) {
             send("WAKE");
-            sleep_ms(100);
+            sleep_ms(50);
         }
         lastBroadcast = get_absolute_time();
         while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 3000000){
