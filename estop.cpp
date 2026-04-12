@@ -1,10 +1,10 @@
-#define receiver 0
+// #define receiver 0
 
 // #define testADC 0
 
 // #define passThroughUART 0
 
-#define roundTripTime 0
+// #define roundTripTime 0
 
 // #define test
 
@@ -413,9 +413,9 @@ int main()
             read();
             if (strcmp(msg, "WAKE") == 0) {
                 printf("Received Wake\n");
-                sleep_ms(2000);
+                sleep_ms(3000);
                 absolute_time_t start = get_absolute_time();
-                while (strcmp(msg, "PING") != 0 && absolute_time_diff_us(start, get_absolute_time()) < 3000000){
+                while (strcmp(msg, "PING") != 0 && absolute_time_diff_us(start, get_absolute_time()) < 2000000){
                     send("GOOD");
                     sleep_ms(800);
                     read();                  
@@ -479,8 +479,8 @@ void amCurrentlyAwake(){
             printf("Received Ping\n");
             lastReceiveTime = get_absolute_time();
             if (!calculate(gpio_get(ESTOP_GPIO))){
-                send("GOOD");
-                sleep_ms(100);
+                // send("GOOD");
+                sleep_ms(400);
                 printf("GOOD");
                 send("GOOD");
                 setStatus(0, 100, 0);
@@ -489,8 +489,15 @@ void amCurrentlyAwake(){
                 LedOn = false;
                 // }
             } else {
-                stop();
-                blinkESTOP();
+                absolute_time_t stopTime = delayed_by_us(currentTime, 1000000);
+                while (absolute_time_diff_us(get_absolute_time(), stopTime) > 0){
+                    printf("Stopping due to Estop Button\n");
+                    stop();
+                    blinkESTOP();
+                    sleep_ms(100);
+                }
+                // stop();
+                // blinkESTOP();
             }
         } else if (strcmp(msg, "ESTOP") == 0) {
             printf("Received remote EStop\n");
@@ -535,7 +542,7 @@ void setStatus(int r, int g, int b, bool force){
 
 bool lowBattery(){
     adc_select_input(0);
-    return ((adc_read() * 0.00161737f - 0.0511989f) < 3.8);
+    return ((adc_read() * 0.00161737f - 0.0511989f) < 3.3);
 }
 
 bool send(const char* message, int timeoutMS){
@@ -640,12 +647,12 @@ int main()
     bool connected = false;
     while (!connected){
         absolute_time_t lastBroadcast = get_absolute_time();
-        while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 2000000) {
+        while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 3000000) {
             send("WAKE");
             sleep_ms(50);
         }
         lastBroadcast = get_absolute_time();
-        while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 3000000){
+        while (absolute_time_diff_us(lastBroadcast, get_absolute_time()) < 2000000){
             read();
             printf("%s", msg);
             if (strcmp(msg, "GOOD") == 0) {
@@ -668,7 +675,7 @@ int main()
     lastReceived = get_absolute_time();
     LoRa.receive();
     while (!stopped) {
-        if (absolute_time_diff_us(lastSent, get_absolute_time()) > 500000){
+        if (absolute_time_diff_us(lastSent, get_absolute_time()) > 1000000){
             printf("Sending Ping");
             send("PING");
             lastSent = get_absolute_time();
